@@ -4,13 +4,12 @@ from pathlib import Path
 from sys import exit
 
 from block import Block
-from physics import detect_collision, resolve_collision
+from physics import detect_collision, resolve_collision, resolve_wall_collision
 from ui import SetupScreen
 
 SCREEN_W, SCREEN_H = 800, 400
 FPS = 60
 BG = (30, 30, 30)
-COLLIDE_COLOR = (255, 255, 255)
 BASELINE_Y = 250
 
 pygame.init()
@@ -41,6 +40,7 @@ last_values = (1.0, 120.0, 5.0, -60.0)
 state = "SETUP"
 setup = SetupScreen((SCREEN_W, SCREEN_H), font, title_font, last_values)
 blocks = []
+paused = False
 
 while True:
     dt = clock.tick(FPS) / 1000.0
@@ -55,35 +55,39 @@ while True:
             if result is not None:
                 last_values = result
                 blocks = make_blocks(result)
+                paused = False
                 state = "SIMULATION"
         else:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                 setup = SetupScreen((SCREEN_W, SCREEN_H), font, title_font, last_values)
+                paused = False
                 state = "SETUP"
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+                paused = not paused
 
     screen.fill(BG)
 
     if state == "SETUP":
         setup.draw(screen)
     else:
-        for b in blocks:
-            b.update(dt)
-            b.clamp(0, SCREEN_W)
+        if not paused:
+            for b in blocks:
+                b.update(dt)
+                resolve_wall_collision(b, 0, SCREEN_W)
 
-        colliding = set()
-        for a, b in combinations(blocks, 2):
-            if detect_collision(a, b):
-                resolve_collision(a, b)
-                colliding.add(a)
-                colliding.add(b)
+            for a, b in combinations(blocks, 2):
+                if detect_collision(a, b):
+                    resolve_collision(a, b)
 
         for b in blocks:
-            if b in colliding:
-                pygame.draw.rect(screen, COLLIDE_COLOR, b.rect)
-            else:
-                b.draw(screen)
+            b.draw(screen)
 
-        hint = font.render("R: reset", True, (160, 160, 160))
+        if paused:
+            label = title_font.render("PAUSED", True, (235, 235, 235))
+            screen.blit(label, ((SCREEN_W - label.get_width()) // 2,
+                                (SCREEN_H - label.get_height()) // 2))
+
+        hint = font.render("Space: pause   R: reset", True, (160, 160, 160))
         screen.blit(hint, (10, SCREEN_H - hint.get_height() - 6))
 
     pygame.display.update()
